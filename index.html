@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="忍び猟マップ" />
+  <title>忍び猟ルート作成マップ</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+        </svg>
+      </div>
+      <span class="brand-title">忍び猟マップ</span>
+      <span id="gasStatusPill" class="status-pill">ローカル</span>
+    </div>
+
+    <div class="header-actions">
+      <form id="searchForm" class="search-form">
+        <input id="searchInput" type="search" class="search-input" placeholder="地名 / 緯度,経度" aria-label="地名または緯度経度検索" />
+        <button type="submit" class="icon-btn" title="検索" aria-label="検索">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+      </form>
+      <button type="button" id="openSettingsBtn" class="icon-btn" title="GAS連携設定" aria-label="GAS連携設定">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Map Pane -->
+    <section class="map-pane">
+      <div id="map"></div>
+
+      <!-- Top-Left Tool Bar -->
+      <div class="map-toolbar-wrap">
+        <div class="tool-bar" role="toolbar" aria-label="地図描画ツール">
+          <button type="button" data-mode="pan" class="mode-btn active">移動</button>
+          <button type="button" data-mode="drawArea" class="mode-btn">範囲囲み</button>
+          <button type="button" data-mode="placeParking" class="mode-btn">駐車P</button>
+          <button type="button" data-mode="placeMemo" class="mode-btn">危険/目印</button>
+          <button type="button" id="clearDrawingsBtn" class="mode-btn danger-icon" title="範囲とピンを消去" aria-label="消去">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
+        </div>
+
+        <div id="modeBanner" class="map-banner hidden"></div>
+
+        <div id="memoPresetBar" class="memo-bar hidden">
+          <div class="preset-row">
+            <button type="button" class="memo-preset" data-label="人家・民家">人家</button>
+            <button type="button" class="memo-preset" data-label="道路・林道">道路</button>
+            <button type="button" class="memo-preset" data-label="送電線・鉄塔">送電線</button>
+            <button type="button" class="memo-preset" data-label="採食場・畑">採食場</button>
+            <button type="button" class="memo-preset" data-label="鹿の痕跡">痕跡</button>
+          </div>
+          <input id="memoLabelInput" type="text" class="field" value="人家・民家" placeholder="任意のラベル名" />
+        </div>
+      </div>
+
+      <!-- Top-Right FABs -->
+      <div class="map-right-stack">
+        <button type="button" id="locateBtn" class="map-fab" title="現在地へ移動" aria-label="現在地">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+        </button>
+        <button type="button" id="toggleLayersBtn" class="map-fab" title="地図レイヤー" aria-label="地図レイヤー">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </button>
+        <button type="button" id="toggleDemMarkersBtn" class="map-fab active" title="DEM地形候補の表示切替" aria-label="DEM候補表示">
+          <span style="font-size:11px;font-weight:800;">DEM</span>
+        </button>
+      </div>
+
+      <!-- Layer Popover -->
+      <div id="layerPopover" class="layer-popover hidden">
+        <div class="card-head">
+          <strong style="font-size:11px;">地理院ベース地図</strong>
+          <span id="zoomBadge" class="badge sky">Z14</span>
+        </div>
+        <div class="seg-3">
+          <button type="button" data-base="std" class="base-btn active">標準</button>
+          <button type="button" data-base="pale" class="base-btn">淡色</button>
+          <button type="button" data-base="photo" class="base-btn">写真</button>
+        </div>
+        <label class="layer-row">
+          <span>陰影起伏を重ねる</span>
+          <input id="hillshadeToggle" type="checkbox" checked />
+        </label>
+        <div class="layer-row" style="gap:8px;">
+          <span>濃さ</span>
+          <input id="hillshadeOpacity" type="range" min="0" max="80" value="35" style="flex:1;accent-color:#10b981;" />
+        </div>
+        <label class="layer-row">
+          <span>DEM候補ラベル(A1..)</span>
+          <input id="demOverlayToggle" type="checkbox" checked />
+        </label>
+      </div>
+    </section>
+
+    <!-- Bottom Sheet (Mobile) / Side Panel (Desktop) -->
+    <aside id="controlSheet" class="control-sheet snap-mid">
+      <div id="sheetHandleArea" class="sheet-handle-area">
+        <div class="sheet-grabber"></div>
+        <button type="button" id="sheetSnapBtn" class="sheet-snap-btn">拡大</button>
+      </div>
+
+      <!-- Zero-Copy-Paste Action Bar -->
+      <div class="action-bar">
+        <button type="button" id="shareToAiBtn" class="cta-btn cta-primary">
+          <span>📤 AIへ送る</span>
+        </button>
+        <button type="button" id="applyClipboardBtn" class="cta-btn cta-secondary">
+          <span>📋 1タップ反映</span>
+        </button>
+        <button type="button" id="loadDriveBtn" class="cta-btn cta-ghost">
+          <span>☁ 読込</span>
+        </button>
+      </div>
+
+      <div class="sync-line">
+        <span id="syncStatusText">範囲を囲んで「AIへ送る」をタップ</span>
+        <a id="driveFolderLink" href="https://drive.google.com/drive/folders/1TH6dl0RHvARCwrHtvNaX8Lv0L6WpA9lz" target="_blank" rel="noopener" class="hidden">Drive開く↗</a>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs" role="tablist">
+        <button type="button" data-tab="setup" class="tab-btn active" role="tab">条件・DEM</button>
+        <button type="button" data-tab="route" class="tab-btn" role="tab">ルート・出力</button>
+        <button type="button" data-tab="ai" class="tab-btn" role="tab">AI直結・確認</button>
+      </div>
+
+      <div class="sheet-body">
+        <!-- Tab 1: Setup / Weather / DEM -->
+        <section id="tab-setup" class="tab-pane" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">地図の指定状況</h2>
+              <label style="font-size:11px;color:#94a3b8;display:flex;align-items:center;gap:4px;">
+                <input id="saveHistoryToggle" type="checkbox" checked />履歴保存
+              </label>
+            </div>
+            <div class="grid-2">
+              <div class="stat-box">
+                <div class="stat-label">猟場範囲</div>
+                <div id="cardAreaSummary" class="stat-val rose">未指定</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">駐車位置 (P)</div>
+                <div id="cardParkingSummary" class="stat-val blue">未指定</div>
+              </div>
+            </div>
+            <div id="memoSummaryRow" class="helper-text hidden"></div>
+          </div>
+
+          <!-- Date & Time -->
+          <div class="card">
+            <h2 class="card-title">日程・入下山時刻</h2>
+            <div class="grid-3">
+              <div>
+                <label for="huntDate" class="field-label">日付</label>
+                <input id="huntDate" type="date" class="field" />
+              </div>
+              <div>
+                <label for="entryTime" class="field-label">入山</label>
+                <input id="entryTime" type="time" value="06:30" class="field" />
+              </div>
+              <div>
+                <label for="exitTime" class="field-label">下山</label>
+                <input id="exitTime" type="time" value="14:00" class="field" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Weather -->
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">時間別 天気・風向（Open-Meteo）</h2>
+              <button type="button" id="fetchWeatherBtn" class="mini-btn">予報取得</button>
+            </div>
+            <p id="weatherStatusMsg" class="helper-text">風向・風速・気温・前夜降雪を自動取得します。</p>
+            <div id="weatherTableWrap" class="table-wrap hidden">
+              <table class="data-table">
+                <thead><tr><th>時刻</th><th>気温</th><th>風向・風速</th><th>降水/雪</th></tr></thead>
+                <tbody id="weatherTableBody"></tbody>
+              </table>
+            </div>
+            <textarea id="manualWeather" rows="2" class="field" placeholder="天気補足 / 手動入力（任意）"></textarea>
+          </div>
+
+          <!-- DEM Pre-Analysis -->
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">国土地理院 DEM 地形事前解析</h2>
+              <button type="button" id="runDemBtn" class="mini-btn emerald">DEM解析実行</button>
+            </div>
+            <p id="demStatusMsg" class="helper-text">10mメッシュ標高タイルから斜度・尾根影を考慮した日向斜面・風裏・鼻/肩/鞍部/窪を抽出します。</p>
+            <div id="demSummaryBox" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+              <div class="grid-2">
+                <div class="stat-box">
+                  <div class="stat-label">標高帯 / 平均斜度</div>
+                  <div id="demElevStat" class="stat-val emerald">-</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">朝日向 / 風裏斜面</div>
+                  <div id="demAspectStat" class="stat-val" style="color:#7dd3fc;">-</div>
+                </div>
+              </div>
+              <div id="demCandidatesList" class="cand-list"></div>
+            </div>
+          </div>
+
+          <!-- Hunting Conditions -->
+          <div class="card">
+            <h2 class="card-title">猟の条件</h2>
+            <div class="grid-2">
+              <label class="chip-toggle"><input id="condSolo" type="checkbox" checked />単独忍び猟</label>
+              <label class="chip-toggle"><input id="condHeadshot" type="checkbox" checked />ヘッドショット</label>
+              <label class="chip-toggle"><input id="condAmbush" type="checkbox" />待ち伏せ併用</label>
+              <label class="chip-toggle"><input id="condDriveNote" type="checkbox" checked />Drive保存指示付</label>
+            </div>
+            <input id="condExtra" type="text" class="field" placeholder="追加条件（例: ハーフライフル、急登控えめ）" />
+          </div>
+        </section>
+
+        <!-- Tab 2: Route & Export -->
+        <section id="tab-route" class="tab-pane hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div id="routeEmptyHint" class="card">
+            <h2 class="card-title">まだルートが描画されていません</h2>
+            <p class="helper-text">
+              ①「📤 AIへ送る」でChatGPT/Geminiアプリへ地図＋条件を送信 → ②AIの回答のコピーボタンを押す → ③この画面で「📋 1タップ反映」を押すだけで自動描画されます。
+            </p>
+          </div>
+
+          <div id="routeResultWrap" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="stat-label">ルート歩行距離 / 累積標高</div>
+                  <div id="routeMetricsText" class="stat-val emerald">0.00 km</div>
+                </div>
+                <button type="button" id="clearRouteBtn" class="mini-btn muted">消去</button>
+              </div>
+              <p id="routeSummaryText" class="helper-text hidden"></p>
+              <div id="routeWarningsBox" class="hidden" style="background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.5);border-radius:8px;padding:7px;font-size:11px;color:#fecaca;"></div>
+              <div id="elevChartWrap" class="elev-chart-wrap hidden">
+                <div class="stat-label" style="margin-bottom:4px;">DEM 標高断面（P → ①… → P）</div>
+                <svg id="elevChartSvg" viewBox="0 0 360 88" width="100%" height="88"></svg>
+              </div>
+              <div class="export-grid">
+                <button type="button" id="exportHyogoPinsBtn" class="mini-btn emerald">兵庫HMピン</button>
+                <button type="button" id="exportGpxBtn" class="mini-btn">GPX 1.1</button>
+                <button type="button" id="exportGeoJsonBtn" class="mini-btn muted">GeoJSON</button>
+              </div>
+            </div>
+
+            <div id="routePointsList" style="display:flex;flex-direction:column;gap:7px;"></div>
+
+            <div id="fallbackAdviceCard" class="card hidden">
+              <h2 class="card-title">風向きが違った時の切り替え</h2>
+              <p id="fallbackAdviceText" class="helper-text"></p>
+            </div>
+          </div>
+
+          <details class="card">
+            <summary class="card-title" style="cursor:pointer;">手動貼付 / サンプル表示</summary>
+            <div style="display:flex;flex-direction:column;gap:7px;margin-top:6px;">
+              <textarea id="manualJsonInput" rows="5" class="field mono" placeholder="AIの回答全文またはJSONを貼付..."></textarea>
+              <div class="grid-2">
+                <button type="button" id="renderManualJsonBtn" class="mini-btn emerald">地図に描画</button>
+                <button type="button" id="loadSampleRouteBtn" class="mini-btn muted">サンプル読込</button>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- Tab 3: Phase 2 Direct API & Prompt Preview -->
+        <section id="tab-ai" class="tab-pane hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">フェーズ2：Gemini API 直結生成</h2>
+              <span id="geminiBadge" class="badge amber">未有効</span>
+            </div>
+            <p class="helper-text">
+              GASのスクリプトプロパティに <code>GEMINI_API_KEY</code> を追加すると、ChatGPT/Geminiアプリを開かずに1タップでルート生成〜描画〜Drive保存まで完結します。
+            </p>
+            <button type="button" id="generateDirectBtn" class="cta-btn cta-ai" style="width:100%;">
+              <span>⚡ AI直結でルート生成（フェーズ2）</span>
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">AIへ渡す地図画像 (PNG)</h2>
+              <button type="button" id="regenPngBtn" class="mini-btn">再生成</button>
+            </div>
+            <div id="mapPreviewWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+              <img id="mapPreviewImg" class="preview-img" alt="座標グリッド付き地形図" />
+              <button type="button" id="downloadPngBtn" class="mini-btn muted">PNGを端末に保存</button>
+            </div>
+            <p id="mapPreviewHint" class="helper-text">座標グリッド・赤枠・P・DEM候補ラベルを焼き込んだ1024px画像を生成します。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">送信プロンプト全文</h2>
+              <button type="button" id="copyPromptBtn" class="mini-btn muted">コピー</button>
+            </div>
+            <textarea id="promptOutput" rows="12" class="field mono" readonly></textarea>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-panel">
+      <div class="card-head">
+        <h2 id="settingsTitle" style="margin:0;font-size:15px;">GAS / Drive 連携設定</h2>
+        <button type="button" id="closeSettingsBtn" class="mini-btn muted">閉じる</button>
+      </div>
+      <p class="helper-text">
+        再ログイン不要のGAS JSON APIバックエンド（<code>gas/Code.gs</code>）のURLとトークンを設定します。未設定でもローカル・共有シート連携で利用できます。
+      </p>
+      <div>
+        <label for="gasUrlInput" class="field-label">GAS ウェブアプリ URL (https://script.google.com/macros/s/.../exec)</label>
+        <input id="gasUrlInput" type="url" class="field mono" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div>
+        <label for="gasTokenInput" class="field-label">APIトークン (initApiToken() の出力)</label>
+        <input id="gasTokenInput" type="password" class="field mono" placeholder="32文字のトークン" autocomplete="off" />
+      </div>
+      <div class="grid-2">
+        <button type="button" id="saveSettingsBtn" class="mini-btn emerald" style="padding:9px;">保存＆接続テスト</button>
+        <button type="button" id="clearSettingsBtn" class="mini-btn muted" style="padding:9px;">設定クリア</button>
+      </div>
+      <p id="settingsFeedback" class="helper-text"></p>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
