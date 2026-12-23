@@ -259,6 +259,9 @@
                 <div class="stat-label" style="margin-bottom:4px;">DEM 標高断面（P → ①… → P）</div>
                 <svg id="elevChartSvg" viewBox="0 0 360 88" width="100%" height="88"></svg>
               </div>
+              <button type="button" id="shareHyogoMapBtn" class="cta-btn cta-primary" style="width:100%;">
+                <span>📱 兵庫ハンターマップアプリへ直接送る</span>
+              </button>
               <div class="export-grid">
                 <button type="button" id="exportHyogoPinsBtn" class="mini-btn emerald">兵庫HMピン</button>
                 <button type="button" id="exportGpxBtn" class="mini-btn">GPX 1.1</button>
@@ -294,7 +297,7 @@
               <span id="geminiBadge" class="badge amber">未有効</span>
             </div>
             <p class="helper-text">
-              GASのスクリプトプロパティに <code>GEMINI_API_KEY</code> を追加すると、ChatGPT/Geminiアプリを開かずに1タップでルート生成〜描画〜Drive保存まで完結します。
+              右上の「⚙ 設定」に <code>GEMINI_API_KEY</code> を登録するだけで、<strong>GASデプロイなしでも</strong>1タップでルート生成〜地図描画まで完結します（GAS連携併用時はDriveにも自動保存）。
             </p>
             <button type="button" id="generateDirectBtn" class="cta-btn cta-ai" style="width:100%;">
               <span>⚡ AI直結でルート生成（フェーズ2）</span>
@@ -329,25 +332,55 @@
   <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-panel">
       <div class="card-head">
-        <h2 id="settingsTitle" style="margin:0;font-size:15px;">GAS / Drive 連携設定</h2>
+        <h2 id="settingsTitle" style="margin:0;font-size:15px;">API / Drive 連携設定</h2>
         <button type="button" id="closeSettingsBtn" class="mini-btn muted">閉じる</button>
       </div>
-      <p class="helper-text">
-        再ログイン不要のGAS JSON APIバックエンド（<code>gas/Code.gs</code>）のURLとトークンを設定します。未設定でもローカル・共有シート連携で利用できます。
-      </p>
-      <div>
-        <label for="gasUrlInput" class="field-label">GAS ウェブアプリ URL (https://script.google.com/macros/s/.../exec)</label>
-        <input id="gasUrlInput" type="url" class="field mono" placeholder="https://script.google.com/macros/s/.../exec" />
+
+      <div class="card" style="gap:7px;">
+        <div class="card-head">
+          <h3 class="card-title">⚡ Gemini APIキー（GAS不要・ブラウザ直結）</h3>
+          <span class="badge emerald">推奨</span>
+        </div>
+        <p class="helper-text">
+          <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" style="color:#38bdf8;">Google AI Studio</a> のAPIキーを端末内（<code>localStorage</code>）だけに保存し、GASなしで1タップ生成できます。
+        </p>
+        <div>
+          <label for="geminiApiKeyInput" class="field-label">Gemini API キー</label>
+          <input id="geminiApiKeyInput" type="password" class="field mono" placeholder="AIza..." autocomplete="off" />
+        </div>
+        <div>
+          <label for="geminiModelSelect" class="field-label">モデル</label>
+          <select id="geminiModelSelect" class="field">
+            <option value="gemini-2.5-flash">gemini-2.5-flash（高速・無料枠推奨）</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro（高精度思考）</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <button type="button" id="saveGeminiBtn" class="mini-btn emerald" style="padding:8px;">APIキー保存</button>
+          <button type="button" id="clearGeminiBtn" class="mini-btn muted" style="padding:8px;">キー削除</button>
+        </div>
+        <p id="geminiSettingsFeedback" class="helper-text"></p>
       </div>
-      <div>
-        <label for="gasTokenInput" class="field-label">APIトークン (initApiToken() の出力)</label>
-        <input id="gasTokenInput" type="password" class="field mono" placeholder="32文字のトークン" autocomplete="off" />
+
+      <div class="card" style="gap:7px;">
+        <h3 class="card-title">☁ オプション：Googleドライブ自動保存（GAS）</h3>
+        <p class="helper-text">
+          PCとスマホ間で履歴・最新ルートを自動同期したい場合のみ <code>gas/Code.gs</code> のURLとトークンを設定します。
+        </p>
+        <div>
+          <label for="gasUrlInput" class="field-label">GAS ウェブアプリ URL</label>
+          <input id="gasUrlInput" type="url" class="field mono" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div>
+          <label for="gasTokenInput" class="field-label">APIトークン (initApiToken() の出力)</label>
+          <input id="gasTokenInput" type="password" class="field mono" placeholder="32文字のトークン" autocomplete="off" />
+        </div>
+        <div class="grid-2">
+          <button type="button" id="saveSettingsBtn" class="mini-btn emerald" style="padding:8px;">保存＆接続テスト</button>
+          <button type="button" id="clearSettingsBtn" class="mini-btn muted" style="padding:8px;">GAS設定クリア</button>
+        </div>
+        <p id="settingsFeedback" class="helper-text"></p>
       </div>
-      <div class="grid-2">
-        <button type="button" id="saveSettingsBtn" class="mini-btn emerald" style="padding:9px;">保存＆接続テスト</button>
-        <button type="button" id="clearSettingsBtn" class="mini-btn muted" style="padding:9px;">設定クリア</button>
-      </div>
-      <p id="settingsFeedback" class="helper-text"></p>
     </div>
   </div>
 

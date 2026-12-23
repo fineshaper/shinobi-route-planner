@@ -4,7 +4,7 @@
  * - Leaflet CDN と国土地理院タイル（標準/淡色/写真/陰影/DEM10B）を上限付きキャッシュ
  */
 
-const SHELL_CACHE = 'shinobi-shell-v2';
+const SHELL_CACHE = 'shinobi-shell-v3';
 const TILE_CACHE = 'shinobi-tiles-v2';
 const MAX_TILE_ENTRIES = 600;
 
@@ -65,10 +65,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // GAS / Open-Meteo / 地名検索は常にネットワーク優先
+  // GAS / Gemini API / Open-Meteo / 地名検索は常にネットワーク優先
   if (
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('googleusercontent.com') ||
+    url.hostname.includes('generativelanguage.googleapis.com') ||
     url.hostname.includes('open-meteo.com') ||
     url.hostname.includes('msearch.gsi.go.jp')
   ) {

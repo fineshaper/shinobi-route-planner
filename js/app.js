@@ -21,9 +21,13 @@ import {
   saveLocalState,
   loadGasConfig,
   saveGasConfig,
+  loadGeminiDirectConfig,
+  saveGeminiDirectConfig,
+  isGeminiDirectConfigured,
   consumePairingHash,
   isGasConfigured,
-  callGasApi
+  callGasApi,
+  callGeminiDirectApi
 } from './gas-client.js';
 
 const INIT_CENTER = [34.95303, 134.38677]; // 兵庫県佐用町周辺
@@ -929,16 +933,36 @@ $('downloadPngBtn').addEventListener('click', () => {
   }
 });
 
-// --- GAS Status UI ---
+// --- GAS / Direct Gemini Status UI ---
 function refreshGasStatusUi() {
   const configured = isGasConfigured();
+  const directReady = isGeminiDirectConfigured();
   const pill = $('gasStatusPill');
-  pill.textContent = configured ? 'Drive連携' : 'ローカル';
-  pill.classList.toggle('connected', configured);
+  if (directReady && configured) {
+    pill.textContent = '直結+Drive';
+    pill.classList.add('connected');
+  } else if (directReady) {
+    pill.textContent = 'API直結可';
+    pill.classList.add('connected');
+  } else if (configured) {
+    pill.textContent = 'Drive連携';
+    pill.classList.add('connected');
+  } else {
+    pill.textContent = 'ローカル';
+    pill.classList.remove('connected');
+  }
 
   const gBadge = $('geminiBadge');
-  gBadge.textContent = appState.geminiReady ? 'API利用可' : configured ? 'KEY未設定' : 'GAS未設定';
-  gBadge.className = `badge ${appState.geminiReady ? 'emerald' : 'amber'}`;
+  if (directReady) {
+    gBadge.textContent = '直結利用可';
+    gBadge.className = 'badge emerald';
+  } else if (appState.geminiReady) {
+    gBadge.textContent = 'GAS経由可';
+    gBadge.className = 'badge emerald';
+  } else {
+    gBadge.textContent = 'キー未設定';
+    gBadge.className = 'badge amber';
+  }
 }
 
 // --- Zero-Copy-Paste Workflow: Send to ChatGPT/Gemini + Save to Drive ---
@@ -1107,11 +1131,13 @@ async function loadFromDrive(silent = false) {
 
 $('loadDriveBtn').addEventListener('click', () => loadFromDrive(false));
 
-// --- Phase 2: Direct Gemini API Route Generation ---
+// --- Phase 2: Direct Gemini API Route Generation (Browser direct first, GAS fallback) ---
 $('generateDirectBtn').addEventListener('click', async () => {
-  if (!isGasConfigured()) {
+  const hasDirect = isGeminiDirectConfigured();
+  const hasGas = isGasConfigured();
+  if (!hasDirect && !hasGas) {
     $('openSettingsBtn').click();
-    showToast('先にGAS URLとトークンを設定してください');
+    showToast('設定画面に Gemini APIキー（GAS不要）を登録してください');
     return;
   }
   const btn = $('generateDirectBtn');
@@ -1123,11 +1149,47 @@ $('generateDirectBtn').addEventListener('click', async () => {
       await runDemAnalysis(true);
     }
     updateSummariesAndPrompt();
+    const promptMd = $('promptOutput').value;
     const pngRes = await buildContextPng();
+
+    if (hasDirect) {
+      const apiRes = await callGeminiDirectApi({
+        promptMd,
+        mapPngBase64: pngRes.base64
+      });
+      const route = extractRouteJson(apiRes.rawText);
+      renderRoute(route, true);
+      switchTab('route');
+
+      let suffix = '';
+      if (hasGas && navigator.onLine) {
+        try {
+          await callGasApi('saveRequest', {
+            promptMd,
+            dateStr: $('huntDate').value || defaultDateStr,
+            saveHistory: $('saveHistoryToggle').checked,
+            stateJson: buildCurrentParams(),
+            mapPngBase64: pngRes.base64
+          });
+          await callGasApi('saveRoute', {
+            routeData: route,
+            dateStr: $('huntDate').value || defaultDateStr,
+            saveHistory: $('saveHistoryToggle').checked
+          });
+          suffix = '＆Drive保存済';
+        } catch {
+          suffix = '（Drive同期スキップ）';
+        }
+      }
+      $('syncStatusText').textContent = `直結生成完了 (${apiRes.model})${suffix}`;
+      showToast(`Gemini APIでルートを生成しました${suffix}`);
+      return;
+    }
+
     const res = await callGasApi(
       'generateRoute',
       {
-        promptMd: $('promptOutput').value,
+        promptMd,
         stateJson: buildCurrentParams(),
         mapPngBase64: pngRes.base64
       },
@@ -1147,7 +1209,34 @@ $('generateDirectBtn').addEventListener('click', async () => {
   }
 });
 
-// --- Exporters ---
+// --- Exporters & Direct HyogoHunterMap Share ---
+$('shareHyogoMapBtn').addEventListener('click', async () => {
+  if (!appState.routeData) {
+    showToast('先に送信するルートを読み込んでください');
+    return;
+  }
+  const geo = exportToGeoJson(appState.routeData, buildCurrentParams(), appState.demRouteStats);
+  const geoText = JSON.stringify(geo, null, 2);
+  const filename = `shinobi_route_${$('huntDate').value || defaultDateStr}.geojson`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `忍び猟ルート ${$('huntDate').value || defaultDateStr}`,
+        text: geoText
+      });
+      showToast('共有先で「兵庫ハンターマップ」を選択するとルート・視線・射撃禁止コーンが表示されます', 4200);
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  await copyTextSafe(geoText);
+  downloadBlob(new Blob([geoText], { type: 'application/geo+json' }), filename);
+  showToast('GeoJSONをコピー＆保存しました（兵庫ハンターマップの「忍び猟ルート」タブから読込可）', 4600);
+});
+
 $('exportHyogoPinsBtn').addEventListener('click', () => {
   if (!appState.routeData) {
     showToast('先に出力するルートを読み込んでください');
@@ -1219,14 +1308,41 @@ $('loadSampleRouteBtn').addEventListener('click', () => {
 // --- Settings Modal ---
 $('openSettingsBtn').addEventListener('click', () => {
   const cfg = loadGasConfig();
+  const gCfg = loadGeminiDirectConfig();
   $('gasUrlInput').value = cfg.gasUrl;
   $('gasTokenInput').value = cfg.apiToken;
+  $('geminiApiKeyInput').value = gCfg.apiKey;
+  $('geminiModelSelect').value = gCfg.model;
   $('settingsFeedback').textContent = '';
+  $('geminiSettingsFeedback').textContent = isGeminiDirectConfigured(gCfg)
+    ? `保存済み（${gCfg.model} / ブラウザ直結モード有効）`
+    : '';
   $('settingsModal').classList.remove('hidden');
 });
 
 $('closeSettingsBtn').addEventListener('click', () => {
   $('settingsModal').classList.add('hidden');
+});
+
+$('saveGeminiBtn').addEventListener('click', () => {
+  const key = $('geminiApiKeyInput').value.trim();
+  const model = $('geminiModelSelect').value;
+  if (!key) {
+    $('geminiSettingsFeedback').textContent = 'APIキーを入力してください。';
+    return;
+  }
+  saveGeminiDirectConfig(key, model);
+  refreshGasStatusUi();
+  $('geminiSettingsFeedback').textContent = `保存しました！（${model} / GASなしで「⚡ AI直結」が使えます）`;
+  showToast('Gemini APIキーを端末に保存しました');
+});
+
+$('clearGeminiBtn').addEventListener('click', () => {
+  saveGeminiDirectConfig('', 'gemini-2.5-flash');
+  $('geminiApiKeyInput').value = '';
+  $('geminiModelSelect').value = 'gemini-2.5-flash';
+  refreshGasStatusUi();
+  $('geminiSettingsFeedback').textContent = 'Gemini APIキーを削除しました。';
 });
 
 $('saveSettingsBtn').addEventListener('click', async () => {
@@ -1322,7 +1438,10 @@ function applyRequestStateToUi(rs) {
 
   const paired = consumePairingHash();
   if (paired) {
-    showToast('URLからGAS連携設定を自動保存しました！');
+    const msgs = [];
+    if (paired.pairedGemini) msgs.push('Gemini APIキー');
+    if (paired.pairedGas) msgs.push('GAS連携設定');
+    showToast(`URLから${msgs.join('・')}を自動保存しました！`);
   }
 
   const saved = loadLocalState();
